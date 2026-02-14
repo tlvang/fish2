@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>3D Feed the Fish - Aquarium Deluxe</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #87ceeb; }
+  #score { position: absolute; top: 10px; left: 10px; color: white; font-size: 20px; z-index: 1; }
+  button { position: absolute; top: 40px; left: 10px; padding: 10px 20px; font-size: 16px; z-index: 1; }
+</style>
+</head>
+<body>
+<button id="feedButton">Drop Food</button>
+<div id="score">Score: 0</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// Scene
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+camera.position.set(0, 12, 30);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// Controls
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+
+// Lights
+const light = new THREE.DirectionalLight(0xffffff, 1);
+light.position.set(10,20,10);
+scene.add(light);
+scene.add(new THREE.AmbientLight(0x404040));
+
+// Tank (water)
+const tankGeometry = new THREE.BoxGeometry(20,10,20);
+const tankMaterial = new THREE.MeshPhongMaterial({
+    color:0x1e90ff, opacity:0.3, transparent:true, side:THREE.BackSide
+});
+const tank = new THREE.Mesh(tankGeometry, tankMaterial);
+scene.add(tank);
+
+// Fish images
+const fishImagePaths = [
+  'fish1.png',
+  'fish2.png',
+  'fish3.png',
+  'fish4.png',
+  'fish5.png'
+];
+const loader = new THREE.TextureLoader();
+const fishTextures = fishImagePaths.map(path => loader.load(path));
+
+// Fish setup
+const fishes = [];
+const fishCount = 8;
+for(let i=0;i<fishCount;i++){
+  const tex = fishTextures[Math.floor(Math.random()*fishTextures.length)];
+  const mat = new THREE.SpriteMaterial({map: tex, color:0xffffff});
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(3,2,1);
+  sprite.position.set(Math.random()*15-7.5, Math.random()*8-4, Math.random()*15-7.5);
+  sprite.userData = {velocity: new THREE.Vector3((Math.random()-0.5)*0.2,(Math.random()-0.5)*0.1,(Math.random()-0.5)*0.2), wiggle: Math.random()*0.1};
+  scene.add(sprite);
+  fishes.push(sprite);
+}
+
+// Food
+const foods = [];
+const foodGeometry = new THREE.SphereGeometry(0.3,8,8);
+const foodMaterial = new THREE.MeshPhongMaterial({color:0xffff00});
+
+// Bubbles
+const bubbleGeometry = new THREE.SphereGeometry(0.2,6,6);
+const bubbleMaterial = new THREE.MeshPhongMaterial({color:0xffffff, opacity:0.6, transparent:true});
+const bubbles = [];
+
+// Score
+let score = 0;
+const scoreDiv = document.getElementById('score');
+
+// Drop food
+document.getElementById('feedButton').addEventListener('click',()=>{
+  const food = new THREE.Mesh(foodGeometry, foodMaterial);
+  food.position.set((Math.random()-0.5)*15, 5, (Math.random()-0.5)*15);
+  scene.add(food);
+  foods.push(food);
+});
+
+// Animate
+function animate(){
+  requestAnimationFrame(animate);
+
+  // Move fish
+  fishes.forEach(fish=>{
+    fish.position.add(fish.userData.velocity);
+
+    // Bounce tank walls
+    if(fish.position.x>9||fish.position.x<-9) fish.userData.velocity.x*=-1;
+    if(fish.position.y>4||fish.position.y<-4) fish.userData.velocity.y*=-1;
+    if(fish.position.z>9||fish.position.z<-9) fish.userData.velocity.z*=-1;
+
+    // Swim toward nearest food
+    if(foods.length>0){
+      let nearest = foods.reduce((a,b)=>fish.position.distanceTo(a.position)<fish.position.distanceTo(b.position)?a:b);
+      let direction = new THREE.Vector3().subVectors(nearest.position, fish.position).normalize().multiplyScalar(0.05);
+      fish.position.add(direction);
+    }
+
+    // Tail wiggle
+    fish.scale.x = 3 + Math.sin(Date.now()*0.005 + fish.userData.wiggle)*0.2;
+  });
+
+  // Move food down
+  for(let i=foods.length-1;i>=0;i--){
+    foods[i].position.y -= 0.02;
+    for(let fish of fishes){
+      if(fish.position.distanceTo(foods[i].position)<1){
+        scene.remove(foods[i]);
+        foods.splice(i,1);
+        score++;
+        scoreDiv.innerText = `Score: ${score}`;
+        // Spawn bubbles at eaten food
+        for(let b=0;b<5;b++){
+          const bubble = new THREE.Mesh(bubbleGeometry, bubbleMaterial);
+          bubble.position.copy(fish.position);
+          bubble.userData = {riseSpeed: Math.random()*0.05+0.02};
+          scene.add(bubble);
+          bubbles.push(bubble);
+        }
+        break;
+      }
+    }
+  }
+
+  // Animate bubbles
+  for(let i=bubbles.length-1;i>=0;i--){
+    bubbles[i].position.y += bubbles[i].userData.riseSpeed;
+    bubbles[i].position.x += Math.sin(Date.now()*0.001)*0.01;
+    if(bubbles[i].position.y>5){
+      scene.remove(bubbles[i]);
+      bubbles.splice(i,1);
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+animate();
+
+// Resize
+window.addEventListener('resize',()=>{
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
